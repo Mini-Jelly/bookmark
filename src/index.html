@@ -1,17 +1,26 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-CN">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="stylesheet" href="style.css" inline>
-    <script src="script.js" inline></script>
+    <meta name="robots" content="noindex, nofollow, noarchive">
+    <link rel="stylesheet" href="style.css">
+    <script src="script.js"></script>
     <title>云端书签页</title>
 </head>
 
 <body>
-    <div class="bookmark-container" id="bookmarkContainer">
-        <!-- data -->
+    <div id="bookmarkContainer">
+        <div id="unlockPanel" class="unlock-panel">
+            <form id="unlockForm" autocomplete="off">
+                <label class="unlock-label" for="passwordInput">输入访问密码查看书签</label>
+                <input id="passwordInput" type="password" autocomplete="current-password" required>
+                <button type="submit" id="unlockButton">解锁</button>
+            </form>
+            <p id="unlockStatus" class="bookmark-status" role="status" aria-live="polite"></p>
+        </div>
+        <div id="bookmarkList" hidden></div>
     </div>
 </body>
 

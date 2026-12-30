@@ -1,0 +1,8 @@
+bookmarks.html
+data.json
+script/*.html
+__pycache__/
+.venv/
+venv/
+Thumbs.db
+.DS_Store

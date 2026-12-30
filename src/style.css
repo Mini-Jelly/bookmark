@@ -2,19 +2,17 @@ body {
     font-family: Arial, sans-serif;
     margin: 0;
     padding: 0;
-    background-color: #f8f9fa;
 }
 
-.bookmark-container {
+#bookmarkContainer {
+    min-height: 100vh;
     padding: 15px;
+    box-sizing: border-box;
+    background-image: linear-gradient(to left bottom, #ffd6b3 0%, #b3c2ff 100%);
 }
 
-.folder, .bookmark {
+.folder .folder {
     margin-left: 10px;
-}
-
-.bookmark{
-    display: inline;
 }
 
 .folder > .folder-title {
@@ -24,12 +22,17 @@ body {
     margin-top: 5px;
     font-weight: 700;
     border-radius: 6px;
-    background-color: #1864ab;
+    background-color: #1969b8;
 }
 
 .folder-content {
     display: none;
     padding-left: 15px;
+}
+
+.bookmark {
+    display: inline;
+    margin-left: 10px;
 }
 
 .bookmark a {
@@ -46,9 +49,56 @@ body {
 
 .bookmark a:hover {
     color: #fff;
-    background-color: #1971c2;
+    background-color: rgb(65 85 107);
 }
 
 .folder.open > .folder-content {
     display: block;
+}
+
+.bookmark-status {
+    margin: 0;
+    padding: 10px 0;
+    color: #343a40;
+}
+
+.bookmark-status:empty {
+    display: none;
+}
+
+.unlock-panel {
+    max-width: 360px;
+    padding-top: 40px;
+}
+
+.unlock-label {
+    display: block;
+    margin-bottom: 10px;
+    color: #343a40;
+    font-weight: 700;
+}
+
+#passwordInput {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 10px;
+    margin-bottom: 10px;
+    font-size: 16px;
+    border: 1px solid #ced4da;
+    border-radius: 6px;
+}
+
+#unlockButton {
+    padding: 10px 16px;
+    font-size: 16px;
+    color: #fff;
+    background-color: #1969b8;
+    border: 0;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+#unlockButton:disabled {
+    opacity: 0.6;
+    cursor: default;
 }

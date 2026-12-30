@@ -1,57 +1,96 @@
-import os
+import base64
+import getpass
+import hashlib
 import json
+import os
+import re
+import sys
+from pathlib import Path
+
 from bs4 import BeautifulSoup
-from datetime import datetime
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-# 读取 bookmarks.html 文件
-try:
-    with open('bookmarks.html', 'r', encoding='utf-8') as f:
-        content = f.read()
-except Exception as e:
-    print(f"Failed to read file: {e}")
-    exit()
+SCRIPT_DIR = Path(__file__).resolve().parent
+DEFAULT_INPUT = SCRIPT_DIR / 'bookmarks.html'
+DEFAULT_OUTPUT = SCRIPT_DIR.parent / 'dist' / 'data.json'
+ITERATIONS = 600000
 
-# 去除所有的 <p> 和 <DT> 标签
-content = content.replace('<p>', '').replace('<DT>', '')
 
-# 使用 BeautifulSoup 解析 HTML 内容
-soup = BeautifulSoup(content, 'html.parser')
-
-# 递归函数来提取书签数据
 def extract_bookmarks(dl):
     bookmarks = []
-    for element in dl.children:
-        if element.name == 'h3':  # 文件夹名称
+    for element in dl.find_all(recursive=False):
+        if element.name == 'h3':
             folder_name = element.get_text(strip=True)
-            folder_content = []
-
-            # 查找该文件夹下的 dl 标签并递归提取
-            next_dl = element.find_next('dl')
-            if next_dl:
-                folder_content.extend(extract_bookmarks(next_dl))
-
+            next_element = element.find_next_sibling()
+            next_dl = next_element if next_element is not None and next_element.name == 'dl' else None
+            folder_content = extract_bookmarks(next_dl) if next_dl is not None else []
             bookmarks.append({'fname': folder_name, 'content': folder_content})
-        elif element.name == 'a':  # 链接
+        elif element.name == 'a':
             link_name = element.get_text(strip=True)
             link_url = element.get('href', '')
             bookmarks.append({'name': link_name, 'url': link_url})
-
     return bookmarks
 
-# 查找根部的 dl 标签并开始解析
-root_dl = soup.find_all('dl')[1] #选择第二个dl标签作为根
-bookmarks = extract_bookmarks(root_dl)
 
-# 获取当前时间并格式化
-current_time = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+def parse_bookmarks(content):
+    # Chrome 导出的 <DT> 和 <p> 不闭合，去掉这些标签边界后 h3 与其 dl 才是同级节点
+    normalized = re.sub(r'</?(?:p|dt)(?:\s[^>]*)?>', '', content.lstrip('\ufeff'), flags=re.IGNORECASE)
+    soup = BeautifulSoup(normalized, 'html.parser')
+    root_dl = soup.find('dl')
+    if root_dl is None:
+        raise ValueError('未找到 <dl> 列表，请确认输入文件是浏览器导出的书签 HTML')
+    return extract_bookmarks(root_dl)
 
-# 输出为 JSON 格式
-json_output = json.dumps(bookmarks, indent=4, ensure_ascii=False)
 
-# 保存到文件
-try:
-    with open('data.json', 'w', encoding='utf-8') as f:
-        f.write(json_output)
-    print(f"[{current_time}] The data has been successfully saved as data.json")
-except Exception as e:
-    print(f"Failed to write file: {e}")
+def get_encryption_password():
+    env_password = os.environ.get('BOOKMARK_PASSWORD')
+    if env_password is not None:
+        if not env_password:
+            raise ValueError('BOOKMARK_PASSWORD 不能为空')
+        return env_password
+
+    first = getpass.getpass('请输入加密密码（输入不回显）: ')
+    second = getpass.getpass('请再次输入确认: ')
+    if first != second:
+        raise ValueError('两次输入的密码不一致')
+    return first
+
+
+def encrypt_bookmarks(bookmarks, password):
+    salt = os.urandom(16)
+    iv = os.urandom(12)
+    key = hashlib.pbkdf2_hmac('sha256', password.encode('utf-8'), salt, ITERATIONS, dklen=32)
+    plaintext = json.dumps(bookmarks, ensure_ascii=False).encode('utf-8')
+    encrypted = AESGCM(key).encrypt(iv, plaintext, None)
+    return {
+        'version': 1,
+        'kdf': 'PBKDF2-SHA256',
+        'iterations': ITERATIONS,
+        'cipher': 'AES-256-GCM',
+        'salt': base64.b64encode(salt).decode('ascii'),
+        'iv': base64.b64encode(iv).decode('ascii'),
+        'data': base64.b64encode(encrypted).decode('ascii'),
+    }
+
+
+def main():
+    input_path = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else DEFAULT_INPUT
+    output_path = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else DEFAULT_OUTPUT
+
+    try:
+        content = input_path.read_text(encoding='utf-8-sig')
+        bookmarks = parse_bookmarks(content)
+        password = get_encryption_password()
+        if len(password) < 12:
+            print('警告：密码少于 12 位，密文可被离线暴力破解；建议使用 5 个随机词或 12 位以上复杂密码。', file=sys.stderr)
+        payload = encrypt_bookmarks(bookmarks, password)
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+    except (OSError, ValueError) as error:
+        sys.exit(f'生成书签数据失败: {error}')
+
+    print(f'已生成加密书签数据 {output_path}')
+
+
+if __name__ == '__main__':
+    main()
